@@ -1,0 +1,18 @@
+{
+ "AEP/lstm_temp": 23,
+ "AEP/lstm_notemp": 9,
+ "AEP/gru_temp": 16,
+ "AEP/gru_notemp": 11,
+ "AEP/tcn_temp": 25,
+ "AEP/tcn_notemp": 5,
+ "AEP/patchtst_temp": 10,
+ "AEP/patchtst_notemp": 4,
+ "PJME/lstm_temp": 23,
+ "PJME/lstm_notemp": 15,
+ "PJME/gru_temp": 25,
+ "PJME/gru_notemp": 5,
+ "PJME/tcn_temp": 21,
+ "PJME/tcn_notemp": 3,
+ "PJME/patchtst_temp": 16,
+ "PJME/patchtst_notemp": 3
+}

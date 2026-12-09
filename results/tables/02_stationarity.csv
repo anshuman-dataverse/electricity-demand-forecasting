@@ -1,0 +1,7 @@
+zone,series,ADF stat,ADF p,KPSS stat,KPSS p
+AEP,hourly level,-7.82,0.0,1.05,0.01
+AEP,hourly first difference,-21.74,0.0,0.008,0.1
+AEP,daily mean level,-5.48,0.0,0.575,0.025
+PJME,hourly level,-6.83,0.0,0.142,0.1
+PJME,hourly first difference,-24.95,0.0,0.01,0.1
+PJME,daily mean level,-4.78,0.0001,0.076,0.1

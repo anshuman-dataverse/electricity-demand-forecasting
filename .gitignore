@@ -1,0 +1,14 @@
+# environments
+.venv/
+__pycache__/
+.ipynb_checkpoints/
+.DS_Store
+
+# raw data: download it yourself (see data/README.md)
+data/raw/
+
+# temporary and generated files
+scripts/nbsrc/_build_*.py
+results/_smoke/
+*.zip
+~$*
