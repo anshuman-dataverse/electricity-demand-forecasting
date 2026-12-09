@@ -148,7 +148,7 @@ win = clean[z].loc[t - pd.Timedelta("2D"): t + pd.Timedelta("2D"), "load"]
 fig, ax = plt.subplots(figsize=(9, 2.8))
 ax.plot(win.index, win.values, lw=1.2)
 ax.scatter([t], [win[t]], color="crimson", zorder=3, label="flagged spike")
-ax.set_title(f"{z}: the only one-hour spike in either file ({t:%Y-%m-%d %H:%M})")
+ax.set_title(f"{z}: the one-hour spike above the 30% rule ({t:%Y-%m-%d %H:%M})")
 ax.set_ylabel("MW"); ax.legend()
 fig.tight_layout(); fig.savefig(FIG / "01_spike.png", bbox_inches="tight")
 
@@ -157,6 +157,10 @@ fig.tight_layout(); fig.savefig(FIG / "01_spike.png", bbox_inches="tight")
 # 16,000 MW on both sides. It is a recording error, so we replace it with the average of its two neighbours and flag
 # it. Large but genuine dips, such as the June 2012 derecho storm that cut power across Ohio and West Virginia, last
 # for many hours and are not flagged. We look at those in notebook 02 and leave them in.
+#
+# One smaller jump stays below the 30% rule: AEP 15,488 MW at 14:00 on 27 December 2015, about 25% above both
+# neighbours (about 12,400 MW). The independent replication (`notebooks/replication/`) flags it with a looser rule. It
+# is one hour among about 107,000 training hours, so we leave it in; it is noted in the report's limitations.
 
 # %%
 for zone, out in clean.items():

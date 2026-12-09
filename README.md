@@ -25,6 +25,9 @@ on PJM East.
 - **Temperature is worth more than any change of model.** It cuts week-ahead MAE by 56–68% in every learned
   model on AEP. Because observed temperatures are used, this is an upper bound on what an operator using
   weather forecasts would see.
+- **An independent rebuild by a team member confirms the results.** Built separately on the same data, split and
+  origins, it matches our naive baselines to within 0.6 MW and our neural networks to within 11%. Its weaker
+  LightGBM (+56%), which has no lag shorter than a day, shows that lag design matters as much as the algorithm.
 
 ## Results (AEP, test period)
 
@@ -55,6 +58,7 @@ on PJM East.
 │   ├── raw/                 Kaggle load files and NOAA weather files (not committed)
 │   └── processed/           cleaned hourly table per zone (output of notebook 01)
 ├── notebooks/               the six project steps, with their code and saved outputs
+│   └── replication/         a team member's independent re-implementation of the AEP study
 ├── results/
 │   ├── figures/             every figure in the report
 │   ├── tables/              every table in the report (CSV)
@@ -64,7 +68,8 @@ on PJM East.
 └── scripts/
     ├── nbsrc/               plain-Python sources of the notebooks (jupytext)
     ├── build_notebook.sh    builds and runs a notebook from its source
-    └── build_report.py      builds the report from results/
+    ├── build_report.py      builds the report from results/
+    └── extract_replication.py  collects the replication's results into results/tables/07_*
 ```
 
 ## Project steps
@@ -80,6 +85,7 @@ what the next one needs.
 | 04 | [LightGBM](notebooks/04_lightgbm.ipynb) | direct multi-horizon model, leakage checks, random search, feature contributions by horizon | ~15 min |
 | 05 | [Deep learning](notebooks/05_deep_learning.ipynb) | LSTM, GRU, TCN and patch Transformer; **run on a Colab GPU** (see below) | GPU, ~1–2 h |
 | 06 | [Evaluation](notebooks/06_evaluation.ipynb) | headline metrics, error by horizon, season and peak, origin and seed spread, Diebold-Mariano tests, temperature effect, cost, second zone | ~30 s |
+| R | [Independent replication](notebooks/replication/AEP_independent_replication.ipynb) | a separate implementation of the AEP study by a team member, compared with ours in report section 5.9 | GPU recommended |
 
 ## Quick start
 

@@ -30,6 +30,7 @@ tresp, hol, stat = T("02_temperature_response.csv"), T("02_holiday_effect.csv"),
 val3, search = T("03_validation.csv"), T("04_lgbm_search.csv")
 contrib = pd.read_csv(TAB / "04_contrib_by_horizon.csv", index_col=0)
 seeds = T("06_seed_spread_AEP.csv") if (TAB / "06_seed_spread_AEP.csv").exists() else None
+repl = T("07_replication_AEP.csv").set_index("key") if (TAB / "07_replication_AEP.csv").exists() else None
 
 A = m_aep.set_index("key"); P = m_pjm.set_index("key")
 f0 = lambda x: f"{x:,.0f}"
@@ -138,7 +139,9 @@ para(f"We forecast hourly electricity load for the American Electric Power (AEP)
      f"baselines.{dl_abs} Temperature is the dominant input: adding it cuts week-ahead error by "
      f"{f0(-tgain[(tgain.zone=='AEP')]['week change %'].max())}-{f0(-tgain[(tgain.zone=='AEP')]['week change %'].min())}% "
      f"in every learned model. Because we use observed rather than forecast temperatures, the with-temperature "
-     f"results are an upper bound on what an operator could achieve.")
+     f"results are an upper bound on what an operator could achieve."
+     + (" An independent re-implementation by a team member reproduced the naive baselines to within 1 MW and the "
+        f"neural networks' week-ahead accuracy to within {f0(repl.loc[[k for k in dl_keys if k.endswith('_temp')], 'week MAE difference %'].abs().max())}%." if repl is not None else ""))
 
 # ---------------------------------------------------------------- 1 intro
 doc.add_heading("1. Problem and motivation", level=1)
@@ -178,7 +181,8 @@ para("We kept the series on the local wall clock, since that is the clock that d
      "the two values of each repeated hour, reindexed it to a complete hourly range and interpolated gaps of up to three "
      "hours. All gaps were single hours, and none needed to be left as missing. One-hour spikes were defined as values more "
      "than 30% from the centred 5-hour median. Only the 2008 error qualified, and it was replaced by the mean of its "
-     "neighbours. Every changed value carries a flag: 32 for AEP and 34 for PJME. Genuine extremes such as the June 2012 "
+     "neighbours. A smaller one-hour jump, AEP 15,488 MW at 14:00 on 27 December 2015 (about 25% above both neighbours), "
+     "falls below this rule and was left in (see Limitations). Every changed value carries a flag: 32 for AEP and 34 for PJME. Genuine extremes such as the June 2012 "
      "derecho outage were kept. Station temperatures were converted from UTC to the same wall clock, gaps of up to six hours "
      "were interpolated per station, and a 24-hour trailing mean (temp_24h) was added to capture the thermal inertia of "
      "buildings.")
@@ -467,6 +471,48 @@ para(f"The 2017 validation ranking matched the 2018 test ranking closely (Spearm
         f"still separated the leading group from the rest correctly, but it could not reliably order the models within it."
         if HAS_DL else ""))
 
+if repl is not None:
+    doc.add_heading("5.9 Independent replication", level=2)
+    R = repl
+    rd = lambda k: R.at[k, "week MAE difference %"]
+    nets = [k for k in dl_keys if k.endswith("_temp")] if HAS_DL else []
+    para("A team member built a second, separate implementation of the AEP study (notebooks/replication/), with its "
+         "own cleaning, features, models and evaluation code, on the same load file, weather stations, split and 208 "
+         "test origins. Table " + str(tab_n[0] + 1) + " sets its test results beside ours. Its networks use the first of "
+         "three seeds; ours are the mean of three.")
+    keys = ["naive_day", "naive_week", "sarima_temp", "prophet_temp", "lgbm_temp"] + nets
+    rt = pd.DataFrame({
+        "Model": [LAB[k] for k in keys],
+        "Day MAE, ours": [f0(R.at[k, "ours day MAE"]) for k in keys],
+        "Day MAE, replication": [f0(R.at[k, "replication day MAE"]) for k in keys],
+        "Week MAE, ours": [f0(R.at[k, "ours week MAE"]) for k in keys],
+        "Week MAE, replication": [f0(R.at[k, "replication week MAE"]) for k in keys],
+        "Week difference": [f"{rd(k):+.0f}%" for k in keys]})
+    table(rt, "AEP test MAE (MW): main study against the independent replication.", widths=[2.4, 1, 1.1, 1, 1.1, 1])
+    fams = ["sarima", "prophet", "lgbm"] + [k.split("_")[0] for k in nets]
+    rgain = [100 * (1 - R.at[f + "_temp", "replication week MAE"] / R.at[f + "_notemp", "replication week MAE"]) for f in fams]
+    nd = max(abs(R.at[k, "replication week MAE"] - R.at[k, "ours week MAE"]) for k in ["naive_day", "naive_week"])
+    para(f"The two seasonal naive baselines agree to within {nd:.1f} MW, which confirms independently that the data "
+         f"cleaning, the forecast origins and the scoring match. The networks with temperature land in the same range "
+         f"({f0(min(R.at[k,'replication week MAE'] for k in nets))}-{f0(max(R.at[k,'replication week MAE'] for k in nets))} "
+         f"MW week-ahead, against {f0(min(A.at[k,'week MAE'] for k in nets))}-{f0(max(A.at[k,'week MAE'] for k in nets))} "
+         f"MW here), and adding temperature again cuts week-ahead error in every learned model, by {f0(min(rgain))}-"
+         f"{f0(max(rgain))}% (against {f0(-tgain[tgain.zone=='AEP']['week change %'].max())}-"
+         f"{f0(-tgain[tgain.zone=='AEP']['week change %'].min())}% here). The "
+         f"replication's patch Transformer has the lowest day-ahead MAE of either study "
+         f"({f0(R.at['patchtst_temp','replication day MAE'])} MW, against {f0(A.at[best_day,'day MAE'])} MW for our "
+         f"{SH(best_day)}), so its simpler design (one week of input, squared-error loss, one output head that predicts "
+         f"all 168 hours at once) is worth testing in our framework.")
+    para(f"The large differences are in the non-neural models, and each traces to a design choice. The replication's "
+         f"LightGBM has {f0(rd('lgbm_temp'))}% more week-ahead error than ours: it uses only lags of 24 hours or more, so "
+         f"its first hours ignore the latest load and from the second day its newest inputs are a week old, and it is "
+         f"not tuned. "
+         f"Its SARIMA (+{f0(rd('sarima_temp'))}%) estimates its error model on eight weeks of data, and its Prophet "
+         f"(+{f0(rd('prophet_temp'))}%) is fitted once on data to 2016 and never refitted on 2017. The replication "
+         f"therefore supports our conclusions on the networks and on temperature, while showing that the tie between "
+         f"LightGBM and the networks holds only when LightGBM is given the most recent observations: for gradient "
+         f"boosting, the lag design matters as much as the choice of algorithm.")
+
 # ---------------------------------------------------------------- 6 discussion
 doc.add_heading("6. Discussion", level=1)
 if HAS_DL:
@@ -507,7 +553,10 @@ bullets(["Observed temperatures stand in for weather forecasts, which an operato
          "neural configuration per architecture). The best LightGBM setting stopped near its round limit, and Prophet's "
          "best trend setting sat at the edge of its grid, so both might improve slightly with a wider search.",
          "The neural networks were run with three seeds on AEP but one on PJME, and their significance tests use a "
-         "single seed. An ensemble over seeds, which we did not use, would likely reduce their error slightly."])
+         "single seed. An ensemble over seeds, which we did not use, would likely reduce their error slightly.",
+         "Our spike rule (30% from the local median) left one probable recording error in the AEP training data, a "
+         "one-hour jump to 15,488 MW on 27 December 2015 that the replication flagged. As one hour among about 107,000 "
+         "training hours it should have no material effect, but a looser rule would have caught it."])
 
 doc.add_heading("7. Conclusion", level=1)
 if HAS_DL:
@@ -538,7 +587,10 @@ para("The analysis is a sequence of six notebooks, each containing all the code 
      "02 exploratory analysis, 03 baselines, SARIMA and Prophet, 04 LightGBM, 05 deep learning (GPU, Colab) and "
      "06 evaluation. All forecasts are saved in results/forecasts/ as origin-by-horizon arrays and scored only in notebook "
      "06. All tables in this report are in results/tables/ and all figures in results/figures/. Random seeds are fixed "
-     "throughout. The README lists setup and run order.")
+     "throughout. The README lists setup and run order."
+     + (" The independent replication is notebooks/replication/AEP_independent_replication.ipynb; "
+        "scripts/extract_replication.py collects its saved results into results/tables/07_replication_AEP.csv."
+        if repl is not None else ""))
 
 path = OUT / "Group2_Project2_Final_Report.docx"
 doc.core_properties.author = "Group 2"
